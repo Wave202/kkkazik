@@ -1,0 +1,1038 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Crash — шарик (demo)</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --card:#0b1220;
+    --accent:#ffb86b;
+    --muted:#94a3b8;
+    --green:#34d399;
+    --danger:#ff6b6b;
+  }
+  body{
+    margin:0;
+    font-family:Inter,Segoe UI,Roboto,Arial,sans-serif;
+    background:linear-gradient(180deg,#071029 0%, #0c1a2b 100%);
+    color:#e6eef8;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:20px;
+  }
+
+  .app {
+    width:980px;
+    max-width:100%;
+    background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+    border-radius:12px;
+    padding:20px;
+    box-shadow:0 10px 30px rgba(2,8,23,0.6);
+    display:grid;
+    grid-template-columns: 1fr 360px;
+    gap:18px;
+  }
+
+  /* Left: game area */
+  .game-area{
+    padding:18px;
+    background:rgba(255,255,255,0.02);
+    border-radius:10px;
+    display:flex;
+    flex-direction:column;
+    gap:14px;
+    align-items:center;
+    justify-content:flex-start;
+    min-height:420px;
+  }
+
+  .stage{
+    width:100%;
+    min-height:340px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));
+    border-radius:8px;
+    position:relative;
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    box-shadow: inset 0 -10px 40px rgba(2,8,23,0.6);
+  }
+
+  .balloon-container {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    transition: transform 0.3s ease;
+  }
+
+  .balloon{
+    width:120px;
+    height:140px;
+    border-radius:50%;
+    background: radial-gradient(circle at 30% 25%, #ff6b6b, #ff3b3b 45%, #cc0000 100%);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transform-origin:center bottom;
+    box-shadow: 
+      0 8px 30px rgba(255,50,50,0.25),
+      0 4px 15px rgba(0,0,0,0.4),
+      inset 0 -5px 20px rgba(0,0,0,0.2);
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+    animation: float 3s ease-in-out infinite;
+    z-index: 2;
+  }
+
+  @keyframes float {
+    0%, 100% { transform: translateY(0px) rotate(-1deg); }
+    50% { transform: translateY(-8px) rotate(1deg); }
+  }
+
+  .balloon::before {
+    content: '';
+    position: absolute;
+    top: 15%;
+    left: 25%;
+    width: 25%;
+    height: 25%;
+    background: radial-gradient(circle, rgba(255,255,255,0.4) 0%, rgba(255,255,255,0) 70%);
+    border-radius: 50%;
+    filter: blur(1px);
+  }
+
+  /* Убрали псевдоэлемент с носиком, теперь он отдельно */
+  .balloon-neck {
+    position: absolute;
+    bottom: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 24px;
+    height: 18px;
+    background: #ff3b3b;
+    border-radius: 50%;
+    clip-path: polygon(0 0, 100% 0, 80% 100%, 20% 100%);
+    z-index: 1;
+    transition: all 0.3s ease;
+  }
+
+  /* Улучшенная ниточка - ОТДЕЛЬНО от шарика в ожидании */
+  .string-container {
+    position: relative;
+    height: 80px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    z-index: 1;
+    margin-top: -2px;
+  }
+
+  .balloon-string {
+    width: 2px;
+    height: 80px;
+    background: linear-gradient(to bottom, 
+      #e0e0e0 0%, 
+      #d0d0d0 20%, 
+      #b8b8b8 40%, 
+      #a0a0a0 60%, 
+      #888888 80%, 
+      #707070 100%);
+    position: relative;
+    box-shadow: 
+      0 0 10px rgba(255,255,255,0.15),
+      inset 0 0 5px rgba(255,255,255,0.1);
+    transform-origin: top center;
+    transition: all 0.3s ease;
+  }
+
+  /* В ожидании - ниточка отдельно */
+  .idle .balloon-string {
+    transform: translateY(0px);
+    opacity: 1;
+  }
+
+  /* В игре - ниточка прикреплена к шарику */
+  .in-game .balloon-neck {
+    opacity: 1;
+  }
+
+  .in-game .balloon-string {
+    transform: translateY(-2px);
+    opacity: 1;
+  }
+
+  .balloon-string::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -1px;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(to bottom, 
+      transparent 0%, 
+      rgba(255,255,255,0.4) 10%, 
+      rgba(255,255,255,0.6) 30%, 
+      rgba(255,255,255,0.4) 70%, 
+      transparent 100%);
+    filter: blur(0.8px);
+    z-index: 1;
+  }
+
+  .balloon-string::after {
+    content: '';
+    position: absolute;
+    bottom: -3px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 8px;
+    height: 8px;
+    background: linear-gradient(135deg, #c0c0c0, #a0a0a0);
+    border-radius: 50%;
+    box-shadow: 
+      0 2px 8px rgba(0,0,0,0.3),
+      inset 0 1px 2px rgba(255,255,255,0.2);
+    z-index: 2;
+  }
+
+  /* Волнистая ниточка */
+  .string-wave {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: transparent;
+    pointer-events: none;
+  }
+
+  .string-wave::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -1px;
+    width: 4px;
+    height: 100%;
+    background: linear-gradient(to bottom, 
+      transparent 0%,
+      rgba(255,255,255,0.1) 20%,
+      rgba(255,255,255,0.05) 40%,
+      rgba(255,255,255,0.1) 60%,
+      rgba(255,255,255,0.05) 80%,
+      transparent 100%);
+    filter: blur(0.5px);
+    animation: wave 2s ease-in-out infinite;
+  }
+
+  @keyframes wave {
+    0%, 100% { transform: translateX(0px) scaleY(1); }
+    25% { transform: translateX(0.5px) scaleY(0.98); }
+    50% { transform: translateX(0px) scaleY(1); }
+    75% { transform: translateX(-0.5px) scaleY(0.98); }
+  }
+
+  /* Анимации отделения ниточки при взрыве */
+  .balloon.pop ~ .string-container .balloon-string {
+    animation: string-detach 800ms ease-in forwards;
+  }
+
+  @keyframes string-detach {
+    0% {
+      transform: translateY(-2px) rotate(0deg);
+      opacity: 1;
+    }
+    30% {
+      transform: translateY(8px) rotate(-5deg);
+      opacity: 0.8;
+    }
+    60% {
+      transform: translateY(23px) rotate(-15deg);
+      opacity: 0.5;
+    }
+    100% {
+      transform: translateY(48px) rotate(-25deg);
+      opacity: 0;
+    }
+  }
+
+  .balloon.pop ~ .string-container::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 3px;
+    height: 0px;
+    background: linear-gradient(to bottom, #ff6b6b, #ff3b3b);
+    border-radius: 2px;
+    opacity: 0;
+    animation: string-remain 700ms ease-out forwards;
+  }
+
+  @keyframes string-remain {
+    0% {
+      height: 0px;
+      opacity: 0;
+    }
+    50% {
+      height: 8px;
+      opacity: 0.7;
+    }
+    100% {
+      height: 15px;
+      opacity: 0.3;
+    }
+  }
+
+  .balloon.pumping {
+    animation: pump 0.3s ease-in-out;
+  }
+
+  @keyframes pump {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.08); }
+  }
+
+  .balloon.shaking {
+    animation: shake 0.5s ease-in-out;
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0) rotate(0deg); }
+    25% { transform: translateX(-3px) rotate(-2deg); }
+    50% { transform: translateX(3px) rotate(2deg); }
+    75% { transform: translateX(-2px) rotate(-1deg); }
+  }
+
+  .balloon.pop {
+    animation: pop 700ms ease-out forwards;
+  }
+  
+  @keyframes pop {
+    0% { 
+      transform: scale(1) rotate(0deg);
+      opacity: 1;
+      filter: blur(0px) brightness(1);
+    }
+    15% { 
+      transform: scale(1.3) rotate(-3deg);
+      opacity: 0.9;
+      filter: blur(0.5px) brightness(1.2);
+    }
+    40% { 
+      transform: scale(1.6) rotate(5deg);
+      opacity: 0.8;
+      filter: blur(1px) brightness(1.5);
+    }
+    70% { 
+      transform: scale(1.8) rotate(-8deg);
+      opacity: 0.4;
+      filter: blur(2px) brightness(2);
+    }
+    100% { 
+      transform: scale(0.1) rotate(15deg);
+      opacity: 0;
+      filter: blur(10px) brightness(3);
+    }
+  }
+
+  .balloon-fragments {
+    position: absolute;
+    width: 120px;
+    height: 140px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  .fragment {
+    position: absolute;
+    width: 25px;
+    height: 35px;
+    background: radial-gradient(circle at 30% 30%, #ff6b6b, #ff3b3b 60%, #cc0000 100%);
+    border-radius: 40% 60% 50% 50%;
+    opacity: 0;
+    filter: brightness(1.2);
+    box-shadow: 0 0 10px rgba(255,0,0,0.3);
+  }
+
+  .pop .fragment {
+    animation: fragment-fly 900ms ease-out forwards;
+  }
+
+  @keyframes fragment-fly {
+    0% {
+      transform: translate(0, 0) scale(1) rotate(0deg);
+      opacity: 1;
+    }
+    100% {
+      transform: 
+        translate(
+          calc(var(--tx) * 120px), 
+          calc(var(--ty) * 120px)
+        ) 
+        scale(0.2) 
+        rotate(calc(var(--r) * 720deg));
+      opacity: 0;
+    }
+  }
+
+  .pop-effect {
+    position: absolute;
+    width: 200px;
+    height: 200px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,100,100,0.8) 0%, rgba(255,50,50,0) 70%);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  .pop .pop-effect {
+    animation: pop-effect 600ms ease-out forwards;
+  }
+
+  @keyframes pop-effect {
+    0% {
+      transform: scale(0.5);
+      opacity: 0.8;
+    }
+    100% {
+      transform: scale(2);
+      opacity: 0;
+    }
+  }
+
+  .multiplier {
+    position:absolute;
+    top:12px;
+    left:12px;
+    font-weight:700;
+    font-size:20px;
+    color:var(--accent);
+    background: rgba(255,255,255,0.03);
+    padding:8px 12px;
+    border-radius:8px;
+    backdrop-filter: blur(4px);
+  }
+
+  .status {
+    position:absolute;
+    top:12px;
+    right:12px;
+    font-size:14px;
+    color:var(--muted);
+    background: rgba(255,255,255,0.02);
+    padding:6px 10px;
+    border-radius:8px;
+  }
+
+  .controls{
+    width:100%;
+    display:flex;
+    gap:10px;
+    align-items:center;
+  }
+  .controls .left, .controls .right { display:flex; gap:10px; align-items:center; }
+
+  input[type=number]{
+  -moz-appearance: textfield;
+  -webkit-appearance: none;
+  appearance: none;
+  margin: 0;
+  padding: 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255,255,255,0.1);
+  background: transparent;
+  color: #fff;
+}
+
+  .btn {
+    background: linear-gradient(180deg,#ffb86b,#ff8b3d);
+    border: none;
+    padding:12px 18px;
+    border-radius:8px;
+    color:#081020;
+    font-weight:700;
+    cursor:pointer;
+    user-select:none;
+    transition: all 0.2s ease;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .btn::before {
+    content: '';
+    position: absolute;
+    top: 0;
+    left: -100%;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.2), transparent);
+    transition: left 0.5s;
+  }
+
+  .btn:hover::before {
+    left: 100%;
+  }
+
+  .btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none !important;
+  }
+
+  .btn:not(:disabled):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 15px rgba(255,184,107,0.3);
+  }
+
+  .btn.secondary{
+    background:transparent;
+    border:1px solid rgba(255,255,255,0.06);
+    color:var(--muted);
+    font-weight:600;
+    padding:10px 14px;
+  }
+
+  .btn.danger{
+    background: linear-gradient(180deg,#ff6b6b,#ff3b3b);
+    color:#fff;
+  }
+
+  .cooldown-overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.7);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    font-weight: bold;
+    border-radius: 8px;
+    z-index: 100;
+  }
+
+  /* Right: info / balance / admin */
+  .panel{
+    padding:14px;
+    background:linear-gradient(180deg, rgba(255,255,255,0.01), rgba(255,255,255,0.00));
+    border-radius:10px;
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  .balance{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+  }
+  .big{
+    font-size:28px;
+    font-weight:800;
+    color:var(--green);
+  }
+  .small{
+    color:var(--muted);
+    font-size:13px;
+  }
+
+  .history{
+    max-height:220px;
+    overflow:auto;
+    background:rgba(255,255,255,0.01);
+    padding:8px;
+    border-radius:8px;
+    font-size:13px;
+  }
+
+  .admin{
+    display:flex;
+    gap:8px;
+    align-items:center;
+    justify-content:space-between;
+    border-top:1px dashed rgba(255,255,255,0.02);
+    padding-top:8px;
+  }
+
+  .footer{
+    font-size:12px;
+    color:var(--muted);
+    text-align:center;
+    margin-top:8px;
+  }
+
+  /* responsive */
+  @media (max-width:860px){
+    .app{ grid-template-columns: 1fr; }
+  }
+
+  .warning {
+    color: var(--danger);
+    font-size: 12px;
+    text-align: center;
+    margin-top: 5px;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+  }
+
+  .warning.show {
+    opacity: 1;
+  }
+
+</style>
+</head>
+<body>
+  <div class="app" role="application" aria-label="Crash balloon game demo">
+    <div class="game-area">
+      <div class="stage" id="stage">
+        <div class="multiplier" id="multiplier">x1.00</div>
+        <div class="status" id="status">idle</div>
+
+        <div class="balloon-container" id="balloonContainer">
+          <div class="balloon" id="balloon" title="Воздушный шарик">
+            <div class="balloon-neck" id="balloonNeck"></div>
+            <div class="balloon-fragments" id="fragments"></div>
+            <div class="pop-effect" id="popEffect"></div>
+          </div>
+          <div class="string-container">
+            <div class="balloon-string">
+              <div class="string-wave"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="left">
+          <label class="small" for="bet">Ставка</label>
+          <input id="bet" type="number" min="1" value="10" style="width:100px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit">
+          <button class="btn" id="startBtn">Start</button>
+          <button class="btn secondary" id="cashBtn" disabled>Cashout</button>
+        </div>
+
+        <div class="right" style="margin-left:auto;">
+          <div style="display:flex;flex-direction:column;align-items:flex-end;">
+            <div class="small">Текущий множитель</div>
+            <div style="font-weight:700;font-size:18px" id="currentMult">x1.00</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="width:100%;display:flex;gap:8px;justify-content:center;flex-direction:column;align-items:center;">
+        <div class="small">Попробуй успеть забрать до взрыва!</div>
+        <div class="warning" id="spamWarning">Слишком часто! Подожди немного</div>
+      </div>
+
+    </div>
+
+    <div class="panel">
+      <div class="balance">
+        <div>
+          <div class="small">Баланс</div>
+          <div class="big" id="balanceDisplay">0</div>
+        </div>
+        <div style="text-align:right">
+          <div class="small">Текущий раунд</div>
+          <div id="roundState" style="font-weight:700;color:var(--muted)">idle</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="small">История (последние раунды)</div>
+        <div class="history" id="history"></div>
+      </div>
+
+      <div class="admin">
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="adminAmount" type="number" min="1" value="100" style="width:100px;padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:transparent;color:inherit">
+          <button class="btn secondary" id="giveBtn">Выдать монеты</button>
+        </div>
+        <div style="font-size:12px;color:var(--muted)">Админ (локально)</div>
+      </div>
+
+      <div class="footer">
+        Demo — локальное хранилище, без реальных денег.
+      </div>
+    </div>
+  </div>
+
+<script>
+/*
+  Crash balloon demo
+  - Multiplier grows with time.
+  - A random crashMultiplier is chosen at round start.
+  - Player places a bet, starts round, can cashout any time before crash.
+  - Balance and history persisted to localStorage.
+*/
+
+// --- Utils
+const $ = s => document.querySelector(s);
+const format = (n, d=2) => Number(n).toFixed(d);
+
+// Local storage keys
+const LS_BALANCE = 'crash_demo_balance_v1';
+const LS_HISTORY = 'crash_demo_history_v1';
+
+// Elements
+const startBtn = $('#startBtn');
+const cashBtn = $('#cashBtn');
+const betInput = $('#bet');
+const balanceDisplay = $('#balanceDisplay');
+const currentMultEl = $('#currentMult');
+const multiplierBadge = $('#multiplier');
+const statusEl = $('#status');
+const balloon = $('#balloon');
+const balloonContainer = $('#balloonContainer');
+const balloonNeck = $('#balloonNeck');
+const fragmentsEl = $('#fragments');
+const popEffect = $('#popEffect');
+const historyEl = $('#history');
+const roundStateEl = $('#roundState');
+const giveBtn = $('#giveBtn');
+const adminAmount = $('#adminAmount');
+const spamWarning = $('#spamWarning');
+
+// Game state
+let balance = 0;
+let history = [];
+let round = null;
+let lastRoundEndTime = 0;
+let cooldownActive = false;
+let rapidClicks = 0;
+let lastClickTime = 0;
+
+// Load state
+function load() {
+  balance = Number(localStorage.getItem(LS_BALANCE) || 500);
+  try { history = JSON.parse(localStorage.getItem(LS_HISTORY) || '[]'); } catch(e){ history=[]; }
+  setGameState('idle'); // Устанавливаем начальное состояние
+  render();
+}
+
+function save() {
+  localStorage.setItem(LS_BALANCE, String(balance));
+  localStorage.setItem(LS_HISTORY, JSON.stringify(history.slice(-50)));
+}
+
+// Управление состоянием игры
+function setGameState(state) {
+  balloonContainer.classList.remove('idle', 'in-game');
+  balloonContainer.classList.add(state);
+}
+
+// Render UI
+function render() {
+  balanceDisplay.textContent = format(balance,0);
+  renderHistory();
+}
+
+function renderHistory(){
+  historyEl.innerHTML = '';
+  if(history.length===0){ historyEl.innerHTML = '<div style="color:var(--muted)">Пока нет раундов</div>'; return; }
+  history.slice().reverse().forEach(h=>{
+    const div = document.createElement('div');
+    div.style.padding='6px';
+    div.style.borderBottom='1px dashed rgba(255,255,255,0.02)';
+    div.innerHTML = `<strong style="color:${h.win? 'var(--green)':'var(--danger)'}">${h.win? '+'+format(h.amount,0):'-'+format(h.amount,0)}</strong>
+      &nbsp;|&nbsp; bet ${format(h.bet,0)} &nbsp;|&nbsp; mult ${format(h.mult,2)} &nbsp;|&nbsp; ${new Date(h.t).toLocaleString()}`;
+    historyEl.appendChild(div);
+  });
+}
+
+// --- Game logic params
+const GROWTH = 0.35;
+
+// Увеличиваем шанс раннего взрыва
+function chooseCrashMultiplier(){
+  const u = Math.random();
+  const scale = 2.5;
+  let crash = 1 + (-Math.log(1 - u) * scale);
+  
+  // Увеличиваем шанс раннего взрыва
+  if(Math.random() < 0.15) crash = 1 + Math.random()*0.5;
+  else if(Math.random() < 0.3) crash = 1 + Math.random()*1.5;
+  
+  crash = Math.max(1.0, Math.min(crash, 25));
+  return crash;
+}
+
+// Защита от спама
+function checkSpamProtection() {
+  const now = Date.now();
+  const timeSinceLastClick = now - lastClickTime;
+  
+  if (timeSinceLastClick < 500) {
+    rapidClicks++;
+  } else {
+    rapidClicks = Math.max(0, rapidClicks - 1);
+  }
+  
+  lastClickTime = now;
+  
+  if (rapidClicks > 3) {
+    showSpamWarning();
+    return true;
+  }
+  
+  if (cooldownActive) {
+    return true;
+  }
+  
+  return false;
+}
+
+function showSpamWarning() {
+  spamWarning.classList.add('show');
+  setTimeout(() => {
+    spamWarning.classList.remove('show');
+  }, 3000);
+}
+
+function startCooldown() {
+  cooldownActive = true;
+  startBtn.disabled = true;
+  
+  const cooldownTime = 2000;
+  const overlay = document.createElement('div');
+  overlay.className = 'cooldown-overlay';
+  overlay.textContent = '2.0s';
+  startBtn.style.position = 'relative';
+  startBtn.appendChild(overlay);
+  
+  let timeLeft = cooldownTime / 1000;
+  const interval = setInterval(() => {
+    timeLeft -= 0.1;
+    overlay.textContent = timeLeft.toFixed(1) + 's';
+    
+    if (timeLeft <= 0) {
+      clearInterval(interval);
+      startBtn.removeChild(overlay);
+      startBtn.disabled = false;
+      cooldownActive = false;
+      rapidClicks = 0;
+    }
+  }, 100);
+}
+
+// Анимации шарика
+function createFragments() {
+  fragmentsEl.innerHTML = '';
+  const fragmentCount = 12;
+  
+  for (let i = 0; i < fragmentCount; i++) {
+    const fragment = document.createElement('div');
+    fragment.className = 'fragment';
+    
+    const angle = (i / fragmentCount) * Math.PI * 2;
+    const distance = 0.8 + Math.random() * 0.4;
+    const tx = Math.cos(angle) * distance;
+    const ty = Math.sin(angle) * distance;
+    const rotation = Math.random();
+    
+    fragment.style.setProperty('--tx', tx);
+    fragment.style.setProperty('--ty', ty);
+    fragment.style.setProperty('--r', rotation);
+    
+    fragment.style.left = (40 + Math.random() * 40) + 'px';
+    fragment.style.top = (40 + Math.random() * 60) + 'px';
+    
+    fragmentsEl.appendChild(fragment);
+  }
+}
+
+function playPumpAnimation() {
+  balloon.classList.add('pumping');
+  setTimeout(() => {
+    balloon.classList.remove('pumping');
+  }, 300);
+}
+
+function playShakeAnimation() {
+  balloon.classList.add('shaking');
+  setTimeout(() => {
+    balloon.classList.remove('shaking');
+  }, 500);
+}
+
+// --- Round control
+function startRound(){
+  if (checkSpamProtection()) {
+    playShakeAnimation();
+    return;
+  }
+  
+  const bet = Math.floor(Number(betInput.value) || 0);
+  if(bet <= 0) { 
+    alert('Введите корректную ставку > 0'); 
+    return; 
+  }
+  if(bet > balance){ 
+    alert('Ставка больше вашего баланса'); 
+    return; 
+  }
+
+  const crashMult = chooseCrashMultiplier();
+  const startedAt = performance.now();
+  round = {
+    bet,
+    crashMult,
+    startedAt,
+    cashedAt: null,
+    cashedMult: null
+  };
+
+  // Переходим в состояние игры
+  setGameState('in-game');
+  createFragments();
+  playPumpAnimation();
+
+  balance -= bet;
+  save();
+  render();
+
+  startBtn.disabled = true;
+  cashBtn.disabled = false;
+  statusEl.textContent = 'in round';
+  roundStateEl.textContent = 'running';
+  multiplierBadge.textContent = 'x1.00';
+  currentMultEl.textContent = 'x1.00';
+  balloon.classList.remove('pop');
+  balloon.style.transform = 'scale(1)';
+  
+  runLoop();
+}
+
+function cashout(){
+  if(!round || round.cashedAt) return;
+  
+  const now = performance.now();
+  const t = (now - round.startedAt)/1000;
+  const mult = computeMultAtTime(t);
+  
+  round.cashedAt = now;
+  round.cashedMult = mult;
+
+  const winAmount = Math.floor(round.bet * mult);
+  balance += winAmount;
+  history.push({ 
+    t: Date.now(), 
+    bet: round.bet, 
+    mult: mult, 
+    win: true, 
+    amount: winAmount 
+  });
+  save();
+
+  completeRound('cashed out', mult);
+  startCooldown();
+}
+
+function computeMultAtTime(t){
+  const raw = Math.exp(GROWTH * t);
+  return raw;
+}
+
+// Игровой цикл
+let rafId = null;
+function runLoop(){
+  function step(ts){
+    if(!round){
+      cancelAnimationFrame(rafId);
+      return;
+    }
+    
+    const t = (ts - round.startedAt)/1000;
+    const mult = computeMultAtTime(t);
+
+    multiplierBadge.textContent = 'x' + format(mult,2);
+    currentMultEl.textContent = 'x' + format(mult,2);
+
+    const scale = 1 + Math.min(mult/25, 2);
+    balloon.style.transform = `scale(${scale})`;
+
+    if (mult > 8 && !balloon.classList.contains('shaking')) {
+      playShakeAnimation();
+    }
+
+    if(mult >= round.crashMult){
+      handleCrash(mult);
+      return;
+    }
+
+    rafId = requestAnimationFrame(step);
+  }
+  rafId = requestAnimationFrame(step);
+}
+
+function handleCrash(finalMultiplier){
+  balloon.classList.add('pop');
+  
+  const crashTime = performance.now();
+  const t = (crashTime - round.startedAt)/1000;
+  const actualMult = computeMultAtTime(t);
+
+  history.push({ 
+    t: Date.now(), 
+    bet: round.bet, 
+    mult: actualMult, 
+    win: false, 
+    amount: round.bet 
+  });
+  save();
+
+  completeRound('popped', actualMult);
+  startCooldown();
+}
+
+function completeRound(status, mult) {
+  statusEl.textContent = status;
+  multiplierBadge.textContent = 'x' + format(mult, 2);
+  currentMultEl.textContent = 'x' + format(mult, 2);
+  roundStateEl.textContent = 'idle';
+  
+  startBtn.disabled = false;
+  cashBtn.disabled = true;
+  round = null;
+  
+  render();
+
+  setTimeout(() => {
+    balloon.classList.remove('pop');
+    balloon.style.transform = 'scale(1)';
+    // Возвращаем в состояние ожидания после анимации взрыва
+    setGameState('idle');
+  }, 1000);
+}
+
+// Админ функция
+function giveCoins(){
+  const amt = Math.floor(Number(adminAmount.value) || 0);
+  if(amt <= 0) return alert('Введите корректную сумму');
+  balance += amt;
+  history.push({ t: Date.now(), bet:0, mult:0, win:true, amount:amt, note:'admin' });
+  save();
+  render();
+}
+
+// Обработчики событий
+startBtn.addEventListener('click', startRound);
+cashBtn.addEventListener('click', cashout);
+giveBtn.addEventListener('click', giveCoins);
+
+window.addEventListener('beforeunload', save);
+
+// Инициализация
+load();
+
+</script>
+</body>
+</html>
